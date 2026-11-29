@@ -126,15 +126,29 @@ final class ManaController extends ChangeNotifier {
 
   Future<void> unregisterPlugin(String id) async {
     if (_closed) throw StateError('ManaController is closed.');
-    // Only cancel work for the plugin being removed. Unregistering an idle
-    // plugin must not interrupt an activation of another plugin.
-    if (_state.activePluginId == id || _pendingActivations.containsKey(id)) {
-      _nextGeneration();
-    }
+    // Older activations are already superseded. Only cancel the current
+    // generation when it targets the plugin being removed.
+    if (_pendingActivations[id] == _generation) _nextGeneration();
     if (_state.activePluginId == id) {
-      await closePlugin();
-    } else if (_sessionPlugins.containsKey(id)) {
-      // A deactivation or activation touching this plugin is still in flight.
+      _holdSession(id);
+      final cleanup = (_sessionWork ?? Future.value()).then((_) async {
+        try {
+          // A newer activation may already have deactivated this plugin.
+          if (_state.activePluginId != id) return;
+          final plugin = _plugins[id]?.plugin;
+          _update(
+            _state.copyWith(clearActivePlugin: true, windowMode: .normal),
+          );
+          if (plugin != null) await _deactivate(plugin);
+        } finally {
+          _releaseSession(id);
+        }
+      });
+      _sessionWork = cleanup;
+      await cleanup;
+    }
+    if (_sessionPlugins.containsKey(id)) {
+      // Include a close requested while the queued cleanup was pending.
       await _sessionWork;
     }
     await _plugins.unregister(id);
@@ -144,22 +158,14 @@ final class ManaController extends ChangeNotifier {
     if (_closed) return Future.value(false);
     final generation = _nextGeneration();
     final superseded = _activationChanged.future;
-    _pendingActivations.update(id, (count) => count + 1, ifAbsent: () => 1);
+    _pendingActivations[id] = generation;
     final result = (_sessionWork ?? Future.value()).then(
       (_) => _activate(id, generation, superseded),
     );
     _sessionWork = result.then((_) {});
-    return result.whenComplete(() => _releaseActivation(id));
-  }
-
-  void _releaseActivation(String id) {
-    final count = _pendingActivations[id];
-    if (count == null) return;
-    if (count > 1) {
-      _pendingActivations[id] = count - 1;
-    } else {
-      _pendingActivations.remove(id);
-    }
+    return result.whenComplete(() {
+      if (_pendingActivations[id] == generation) _pendingActivations.remove(id);
+    });
   }
 
   void _holdSession(String id) =>
