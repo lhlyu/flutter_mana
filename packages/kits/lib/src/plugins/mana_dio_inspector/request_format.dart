@@ -32,6 +32,9 @@ String _requestBody(RequestOptions request) {
 
 String _shellQuote(String value) => "'${value.replaceAll("'", "'\"'\"'")}'";
 
+String _headerValue(Object? value) =>
+    value is Iterable ? value.join(', ') : '$value';
+
 void _checkCapturedRequest(RequestOptions request) {
   if (request.extra[captureExportUnavailableKey] == true) {
     throw UnsupportedError(
@@ -63,7 +66,10 @@ String formatCurl(RequestOptions request) {
         (data is FormData && key == 'content-type')) {
       continue;
     }
-    parts.addAll(['-H', _shellQuote('${header.key}: ${header.value}')]);
+    parts.addAll([
+      '-H',
+      _shellQuote('${header.key}: ${_headerValue(header.value)}'),
+    ]);
   }
   if (request.data != null && request.data is! FormData) {
     parts.addAll(['--data-raw', _shellQuote(_requestBody(request))]);
@@ -90,7 +96,8 @@ String formatHttp(RequestOptions request) {
   }
   return [
     '${request.method} ${request.uri} HTTP/1.1',
-    for (final entry in request.headers.entries) '${entry.key}: ${entry.value}',
+    for (final entry in request.headers.entries)
+      '${entry.key}: ${_headerValue(entry.value)}',
     '',
     _requestBody(request),
   ].join('\r\n');
