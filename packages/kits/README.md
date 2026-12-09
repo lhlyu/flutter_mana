@@ -33,7 +33,7 @@ dart run scripts/plugin.dart http_inspector 网络检查器
 
 脚本生成工具与导出，已有目录不会覆盖。
 
-- 为 `PluginIcon.demo` 占位图标补充专属 SVG。
+- 为 `PluginIcon.demo` 占位图标补充专属矢量图标。
 - 使用 `kitText` 维护文案。
 - 按需手动加入 `loadAllPlugins()`。
 

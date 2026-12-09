@@ -35,7 +35,7 @@ void main(List<String> args) {
     }
     stdout.writeln('已创建: ${target.path}');
     stdout.writeln('已更新 plugins.dart 导出；按需手动加入 loadAllPlugins()。');
-    stdout.writeln('图标暂用 PluginIcon.demo，请在 plugin_icons.dart 中添加专属 SVG。');
+    stdout.writeln('图标暂用 PluginIcon.demo，请在 plugin_icons.dart 中添加专属矢量图标。');
   } on ArgumentError catch (error) {
     stderr.writeln(error.message);
     stderr.writeln(_usage);

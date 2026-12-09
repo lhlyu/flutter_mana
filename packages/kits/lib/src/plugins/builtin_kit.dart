@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_mana/flutter_mana.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../icons/plugin_icons.dart';
 
@@ -22,12 +21,7 @@ abstract class BuiltinKit extends ManaPluggable {
 
   @override
   Widget buildIcon(BuildContext context, {double size = 40}) =>
-      SvgPicture.string(
-        icon.svg,
-        width: size,
-        height: size,
-        excludeFromSemantics: true,
-      );
+      PluginIconGlyph(icon, size: size);
   @override
   String getLocalizedDisplayName(Locale locale) =>
       locale.languageCode == 'zh' ? chineseTitle : title;
