@@ -785,6 +785,29 @@ void main() {
     expect(plugin.disposeCount, 1);
   });
 
+  test('closing while unregistering an active plugin deactivates once without throwing', () async {
+    final deactivateStarted = Completer<void>();
+    final finishDeactivate = Completer<void>();
+    final plugin = TestPlugin(
+      deactivateAction: () async {
+        if (!deactivateStarted.isCompleted) deactivateStarted.complete();
+        await finishDeactivate.future;
+      },
+    );
+    final runtime = ManaController(
+      plugins: [plugin],
+      preferences: MemoryManaPreferences(),
+    );
+    await runtime.activatePlugin(plugin.name);
+    final unregistering = runtime.unregisterPlugin(plugin.name);
+    await deactivateStarted.future;
+    final closing = runtime.close();
+    finishDeactivate.complete();
+    await Future.wait([unregistering, closing]);
+    expect(plugin.deactivateCount, 1);
+    expect(plugin.disposeCount, 1);
+  });
+
   test('settings normalize invalid storage, clamp commands and coalesce persistence', () async {
     final storage = _RecordingPreferences();
     final runtime = ManaController(preferences: storage);

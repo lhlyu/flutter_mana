@@ -410,4 +410,137 @@ void main() {
       );
     },
   );
+
+  testRuntimeWidgets(
+    'disabling ManaWidget deactivates active plugin and closes panel',
+    (tester) async {
+      final plugin = TestPlugin();
+      runtime.registerPlugin(plugin);
+      await tester.pumpWidget(
+        ManaWidget(controller: runtime, child: const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      await runtime.activatePlugin(plugin.name);
+      runtime.openPluginPanel();
+      await tester.pumpAndSettle();
+      expect(runtime.state.activePluginId, plugin.name);
+      expect(runtime.state.pluginPanelVisible, isTrue);
+
+      await tester.pumpWidget(
+        ManaWidget(controller: runtime, enable: false, child: const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      expect(runtime.state.activePluginId, isNull);
+      expect(runtime.state.pluginPanelVisible, isFalse);
+      expect(plugin.deactivateCount, 1);
+    },
+  );
+
+  testRuntimeWidgets(
+    'disabling and re-enabling ManaWidget cleanly supports re-activating plugins',
+    (tester) async {
+      final plugin = TestPlugin();
+      runtime.registerPlugin(plugin);
+      await tester.pumpWidget(
+        ManaWidget(controller: runtime, child: const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      await runtime.activatePlugin(plugin.name);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        ManaWidget(controller: runtime, enable: false, child: const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      expect(runtime.state.activePluginId, isNull);
+      expect(plugin.deactivateCount, 1);
+
+      await tester.pumpWidget(
+        ManaWidget(controller: runtime, child: const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      expect(await runtime.activatePlugin(plugin.name), isTrue);
+      await tester.pumpAndSettle();
+      expect(runtime.state.activePluginId, plugin.name);
+      expect(plugin.triggerCount, 2);
+    },
+  );
+
+  testRuntimeWidgets(
+    'overlayBuilder is not rebuilt on panel or button setting updates',
+    (tester) async {
+      var overlayBuilds = 0;
+      await tester.pumpWidget(
+        ManaWidget(
+          controller: runtime,
+          overlayBuilder: (context, child) {
+            overlayBuilds++;
+            return child!;
+          },
+          child: const Text('Host'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(overlayBuilds, 1);
+
+      runtime.openPluginPanel();
+      await tester.pumpAndSettle();
+      runtime.updateSettings(buttonOpacity: 0.5);
+      await tester.pumpAndSettle();
+      runtime.closePluginPanel();
+      await tester.pumpAndSettle();
+      expect(overlayBuilds, 1);
+
+      runtime.toggleOverlay(visible: false);
+      await tester.pumpAndSettle();
+      expect(overlayBuilds, 2);
+    },
+  );
+
+  testRuntimeWidgets(
+    'locale resolution falls back along the preferred platform locale list',
+    (tester) async {
+      tester.platformDispatcher.localesTestValue = const [
+        Locale('xx'),
+        Locale('zh'),
+      ];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      await mount(tester);
+      runtime.openPluginPanel();
+      await tester.pumpAndSettle();
+      await tester.tap(control('设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('浮动按钮大小'), findsOneWidget);
+    },
+  );
+
+  testRuntimeWidgets(
+    'cancelled floating button drag snaps to safe-area edge and persists',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(
+        top: 44,
+        bottom: 34,
+        left: 16,
+        right: 16,
+      );
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      await mount(tester);
+      final button = find.byType(FloatingButton);
+      final gesture = await tester.startGesture(tester.getCenter(button));
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await gesture.moveTo(const Offset(120, 10));
+      await tester.pump();
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      final topLeft = tester.getTopLeft(button);
+      expect(topLeft.dx, 26); // left padding 16 + 10
+      expect(topLeft.dy, 54); // top padding 44 + 10
+      expect(runtime.state.settings.buttonPosition, topLeft);
+    },
+  );
 }

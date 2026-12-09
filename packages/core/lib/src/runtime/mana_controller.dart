@@ -136,9 +136,15 @@ final class ManaController extends ChangeNotifier {
           // A newer activation may already have deactivated this plugin.
           if (_state.activePluginId != id) return;
           final plugin = _plugins[id]?.plugin;
-          _update(
-            _state.copyWith(clearActivePlugin: true, windowMode: .normal),
+          final cleared = _state.copyWith(
+            clearActivePlugin: true,
+            windowMode: .normal,
           );
+          if (_closed) {
+            _state = cleared;
+          } else {
+            _update(cleared);
+          }
           if (plugin != null) await _deactivate(plugin);
         } finally {
           _releaseSession(id);
@@ -151,6 +157,7 @@ final class ManaController extends ChangeNotifier {
       // Include a close requested while the queued cleanup was pending.
       await _sessionWork;
     }
+    if (_closed) return;
     await _plugins.unregister(id);
   }
 
@@ -424,15 +431,14 @@ final class ManaController extends ChangeNotifier {
   @override
   void dispose() {
     if (_closed) return;
-    final active = _state.activePluginId;
     _closed = true;
     _nextGeneration();
     _plugins.removeListener(_registryChanged);
     super.dispose();
-    _closing = _shutdown(active);
+    _closing = _shutdown();
   }
 
-  Future<void> _shutdown(String? active) async {
+  Future<void> _shutdown() async {
     try {
       try {
         await _initialization;
@@ -440,6 +446,10 @@ final class ManaController extends ChangeNotifier {
         /* Already reported. */
       }
       await _sessionWork;
+      final active = _state.activePluginId;
+      if (active != null) {
+        _state = _state.copyWith(clearActivePlugin: true, windowMode: .normal);
+      }
       final entry = active == null ? null : _plugins[active];
       if (entry != null) {
         try {

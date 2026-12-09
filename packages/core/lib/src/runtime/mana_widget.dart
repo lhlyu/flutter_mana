@@ -106,11 +106,6 @@ class _ManaWidgetState extends State<ManaWidget> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeLocales(List<Locale>? locales) {
-    if (!widget._embedded && widget.enable) setState(() {});
-  }
-
-  @override
   void didUpdateWidget(ManaWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
@@ -118,6 +113,16 @@ class _ManaWidgetState extends State<ManaWidget> with WidgetsBindingObserver {
       _attachController();
     } else if (widget.enable && !oldWidget.enable) {
       _start();
+    } else if (!widget.enable && oldWidget.enable) {
+      final controller = _controller;
+      scheduleMicrotask(() {
+        if (controller.isClosed) return;
+        if (mounted && identical(controller, _controller) && widget.enable) {
+          return;
+        }
+        controller.closePluginPanel();
+        unawaited(controller.closePlugin());
+      });
     }
     if (oldWidget.backButtonDispatcher != widget.backButtonDispatcher) {
       _configureBackDispatcher();
@@ -140,47 +145,9 @@ class _ManaWidgetState extends State<ManaWidget> with WidgetsBindingObserver {
       children: [
         RepaintBoundary(key: _controller.rootKey, child: widget.child),
         Positioned.fill(
-          child: ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) {
-              if (!_controller.isReady) return const SizedBox.shrink();
-              const overlay = ManaOverlay();
-              final visible = _controller.state.overlayVisible;
-              return Offstage(
-                offstage: !visible,
-                child: TickerMode(
-                  enabled: visible,
-                  child: ExcludeFocus(
-                    excluding: !visible,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => MediaQuery(
-                        data: MediaQuery.of(context)
-                            .copyWith(size: constraints.biggest),
-                        child: Builder(
-                          builder: (context) => Overlay.wrap(
-                            child: DefaultTextStyle(
-                              style: ManaStyle.textStyle,
-                              child: IconTheme(
-                                data: const IconThemeData(
-                                  color: ManaStyle.text,
-                                  size: 24,
-                                ),
-                                child:
-                                    widget.overlayBuilder?.call(
-                                      context,
-                                      overlay,
-                                    ) ??
-                                    overlay,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+          child: _ManaOverlayHost(
+            controller: _controller,
+            overlayBuilder: widget.overlayBuilder,
           ),
         ),
       ],
@@ -191,13 +158,11 @@ class _ManaWidgetState extends State<ManaWidget> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (!widget.enable) return widget.child;
     if (widget._embedded) return _buildHost();
-    final locales = View.of(context).platformDispatcher.locales;
     return WidgetsApp(
       color: ManaStyle.surface,
       textStyle: ManaStyle.textStyle,
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const [GlobalWidgetsLocalizations.delegate],
-      locale: locales.firstOrNull ?? const Locale('en'),
       supportedLocales: _supportedLocales,
       pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
         settings: settings,
@@ -207,6 +172,94 @@ class _ManaWidgetState extends State<ManaWidget> with WidgetsBindingObserver {
             builder(context),
       ),
       home: _buildHost(),
+    );
+  }
+}
+
+class _ManaOverlayHost extends StatefulWidget {
+  const _ManaOverlayHost({required this.controller, this.overlayBuilder});
+  final ManaController controller;
+  final TransitionBuilder? overlayBuilder;
+
+  @override
+  State<_ManaOverlayHost> createState() => _ManaOverlayHostState();
+}
+
+class _ManaOverlayHostState extends State<_ManaOverlayHost> {
+  late bool _ready;
+  late bool _visible;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+    widget.controller.addListener(_onChanged);
+  }
+
+  void _sync() {
+    _ready = widget.controller.isReady;
+    _visible = widget.controller.state.overlayVisible;
+  }
+
+  void _onChanged() {
+    final ready = widget.controller.isReady;
+    final visible = widget.controller.state.overlayVisible;
+    if (ready == _ready && visible == _visible) return;
+    setState(() {
+      _ready = ready;
+      _visible = visible;
+    });
+  }
+
+  @override
+  void didUpdateWidget(_ManaOverlayHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onChanged);
+      _sync();
+      widget.controller.addListener(_onChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) return const SizedBox.shrink();
+    const overlay = ManaOverlay();
+    return Offstage(
+      offstage: !_visible,
+      child: TickerMode(
+        enabled: _visible,
+        child: ExcludeFocus(
+          excluding: !_visible,
+          child: LayoutBuilder(
+            builder: (context, constraints) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(size: constraints.biggest),
+              child: Builder(
+                builder: (context) => Overlay.wrap(
+                  child: DefaultTextStyle(
+                    style: ManaStyle.textStyle,
+                    child: IconTheme(
+                      data: const IconThemeData(
+                        color: ManaStyle.text,
+                        size: 24,
+                      ),
+                      child:
+                          widget.overlayBuilder?.call(context, overlay) ??
+                          overlay,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
