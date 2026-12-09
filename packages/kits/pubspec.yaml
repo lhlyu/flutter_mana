@@ -1,6 +1,6 @@
 name: flutter_mana_kits
 description: "Flutter Mana Kits"
-version: 2.0.0-rc.3
+version: 2.0.0-rc.4
 homepage: https://github.com/lhlyu/flutter_mana/tree/master/packages/kits
 repository: https://github.com/lhlyu/flutter_mana
 documentation: https://github.com/lhlyu/flutter_mana
@@ -16,14 +16,13 @@ dependencies:
   flutter:
     sdk: flutter
 
-  flutter_mana: ^2.0.0-rc.3
+  flutter_mana: ^2.0.0-rc.4
   dio: ^5.11.1
   logger: ^2.8.0
   shared_preferences: ^2.5.6
   device_info_plus: ^13.3.0
   package_info_plus: ^10.2.2
   vm_service: ^15.4.0
-  flutter_svg: ^2.4.0
 
 dev_dependencies:
   flutter_test:

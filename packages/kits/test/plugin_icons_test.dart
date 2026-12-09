@@ -18,12 +18,27 @@ void main() {
         .map((plugin) => plugin.icon)
         .toSet();
     expect(icons, PluginIcon.values.toSet());
-    expect(icons.map((icon) => icon.svg).toSet(), hasLength(17));
+    expect(icons, hasLength(17));
     expect(icons.map((icon) => icon.accent).toSet(), hasLength(17));
     for (final plugin in plugins) {
       await Future<void>.sync(plugin.dispose);
     }
   });
+
+  test(
+    'PluginIconImage falls back safely for zero or non-finite sizes',
+    () async {
+      const provider = PluginIconImage(PluginIcon.ruler);
+      for (final config in const [
+        ImageConfiguration(size: Size.zero, devicePixelRatio: 0),
+        ImageConfiguration(size: Size.infinite, devicePixelRatio: double.nan),
+      ]) {
+        final key = await provider.obtainKey(config);
+        expect(key.size, 64);
+        expect(key.scale, 1);
+      }
+    },
+  );
 
   for (final icon in PluginIcon.values) {
     test(

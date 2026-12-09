@@ -27,7 +27,7 @@ class _ColorSuckerBarrierState extends State<ColorSuckerBarrier> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _sample();
+      if (mounted) _captureAndSample();
     });
   }
 
@@ -38,49 +38,63 @@ class _ColorSuckerBarrierState extends State<ColorSuckerBarrier> {
     super.dispose();
   }
 
-  Future<void> _sample() async {
+  Offset _clampedPosition(Size size) {
+    final raw = _position ?? size.center(Offset.zero);
+    return Offset(raw.dx.clamp(0, size.width), raw.dy.clamp(0, size.height));
+  }
+
+  void _emitCurrentColor() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final position = box.localToGlobal(_clampedPosition(box.size));
+    final color = _grabber.getColorAt(position);
+    if (color != null) widget.onColorChanged?.call(color);
+  }
+
+  Future<void> _captureAndSample() async {
     final generation = ++_generation;
-    final box = context.findRenderObject() as RenderBox;
-    final position = box.localToGlobal(
-      _position ?? box.size.center(Offset.zero),
-    );
     try {
       await _grabber.captureImage(
         pixelRatio: MediaQuery.devicePixelRatioOf(context),
       );
-      final color = _grabber.getColorAt(position);
       if (!mounted || generation != _generation) return;
-      setState(() => _error = null);
-      if (color != null) widget.onColorChanged?.call(color);
+      if (_error != null) setState(() => _error = null);
+      _emitCurrentColor();
     } catch (error) {
       if (mounted && generation == _generation) setState(() => _error = error);
     }
   }
 
-  void _move(Offset position) {
+  void _move(Offset position, {bool liveSample = false}) {
     final box = context.findRenderObject() as RenderBox;
     setState(() {
-      _generation++;
       _position = Offset(
         position.dx.clamp(0, box.size.width),
         position.dy.clamp(0, box.size.height),
       );
     });
+    if (liveSample) _emitCurrentColor();
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final position = _position ?? constraints.biggest.center(Offset.zero);
+      final position = _clampedPosition(constraints.biggest);
       return GestureDetector(
         behavior: .opaque,
         onTapUp: (details) {
           _move(details.localPosition);
-          _sample();
+          _captureAndSample();
         },
-        onPanStart: (details) => _move(details.localPosition),
-        onPanUpdate: (details) => _move(details.localPosition),
-        onPanEnd: (_) => _sample(),
+        onPanStart: (details) {
+          _move(details.localPosition, liveSample: true);
+          _captureAndSample();
+        },
+        onPanUpdate: (details) =>
+            _move(details.localPosition, liveSample: true),
+        onPanEnd: (_) => _emitCurrentColor(),
+        onPanCancel: _emitCurrentColor,
         child: Stack(
           children: [
             Positioned(

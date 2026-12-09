@@ -587,6 +587,189 @@ void main() {
     expect(runtime.handleBack(), isFalse);
   });
 
+  test('unregistering an idle plugin keeps an unrelated activation', () async {
+    final started = Completer<void>();
+    final initialization = Completer<void>();
+    final slow = TestPlugin(
+      name: 'slow',
+      initializeAction: () {
+        started.complete();
+        return initialization.future;
+      },
+    );
+    final idle = TestPlugin(name: 'idle');
+    final runtime = ManaController(
+      plugins: [slow, idle],
+      preferences: MemoryManaPreferences(),
+    );
+    addTearDown(runtime.close);
+    final activation = runtime.activatePlugin(slow.name);
+    await started.future;
+    final unregistering = runtime.unregisterPlugin(idle.name);
+    initialization.complete();
+    await unregistering;
+    expect(await activation, isTrue);
+    expect(runtime.state.activePluginId, slow.name);
+  });
+
+  test(
+    'unregistering an obsolete activation keeps the latest activation',
+    () async {
+      final started = Completer<void>();
+      final initialization = Completer<void>();
+      final old = TestPlugin(
+        name: 'old',
+        initializeAction: () {
+          started.complete();
+          return initialization.future;
+        },
+      );
+      final latest = TestPlugin(name: 'latest');
+      final runtime = ManaController(
+        plugins: [old, latest],
+        preferences: MemoryManaPreferences(),
+      );
+      addTearDown(runtime.close);
+      addTearDown(() {
+        if (!initialization.isCompleted) initialization.complete();
+      });
+      final obsolete = runtime.activatePlugin(old.name);
+      await started.future;
+      final activation = runtime.activatePlugin(latest.name);
+      final removal = runtime.unregisterPlugin(old.name);
+
+      expect(await obsolete, isFalse);
+      expect(await activation, isTrue);
+      expect(runtime.state.activePluginId, latest.name);
+      initialization.complete();
+      await removal;
+      expect(old.triggerCount, 0);
+      expect(old.disposeCount, 1);
+      expect(latest.deactivateCount, 0);
+      expect(runtime.plugins[old.name], isNull);
+    },
+  );
+
+  test('unregistering an active plugin keeps a newer activation and orders cleanup', () async {
+    final started = Completer<void>();
+    final initialization = Completer<void>();
+    final events = <String>[];
+    final active = TestPlugin(
+      name: 'active',
+      deactivateAction: () => events.add('deactivate active'),
+    );
+    final latest = TestPlugin(
+      name: 'latest',
+      initializeAction: () {
+        started.complete();
+        return initialization.future;
+      },
+      triggerAction: () => events.add('trigger latest'),
+    );
+    final runtime = ManaController(
+      plugins: [active, latest],
+      preferences: MemoryManaPreferences(),
+    );
+    addTearDown(runtime.close);
+    addTearDown(() {
+      if (!initialization.isCompleted) initialization.complete();
+    });
+    expect(await runtime.activatePlugin(active.name), isTrue);
+    await started.future;
+    final activation = runtime.activatePlugin(latest.name);
+    final removal = runtime.unregisterPlugin(active.name);
+    initialization.complete();
+
+    expect(await activation, isTrue);
+    await removal;
+    expect(runtime.state.activePluginId, latest.name);
+    expect(events, ['deactivate active', 'trigger latest']);
+    expect(active.deactivateCount, 1);
+    expect(active.disposeCount, 1);
+    expect(latest.deactivateCount, 0);
+  });
+
+  test(
+    'an obsolete completion does not clear a repeated pending activation',
+    () async {
+      final started = Completer<void>();
+      final initialization = Completer<void>();
+      final plugin = TestPlugin(
+        initializeAction: () {
+          started.complete();
+          return initialization.future;
+        },
+      );
+      final runtime = ManaController(
+        plugins: [plugin],
+        preferences: MemoryManaPreferences(),
+      );
+      addTearDown(runtime.close);
+      addTearDown(() {
+        if (!initialization.isCompleted) initialization.complete();
+      });
+      final obsolete = runtime.activatePlugin(plugin.name);
+      await started.future;
+      final activation = runtime.activatePlugin(plugin.name);
+      expect(await obsolete, isFalse);
+      final removal = runtime.unregisterPlugin(plugin.name);
+      expect(await activation, isFalse);
+      initialization.complete();
+      await removal;
+      expect(plugin.triggerCount, 0);
+      expect(plugin.disposeCount, 1);
+    },
+  );
+
+  test(
+    'closing during unregister deactivates before disposing exactly once',
+    () async {
+      final events = <String>[];
+      final plugin = TestPlugin(
+        deactivateAction: () => events.add('deactivate'),
+        disposeAction: () => events.add('dispose'),
+      );
+      final runtime = ManaController(
+        plugins: [plugin],
+        preferences: MemoryManaPreferences(),
+      );
+      addTearDown(runtime.close);
+      expect(await runtime.activatePlugin(plugin.name), isTrue);
+      final removal = runtime.unregisterPlugin(plugin.name);
+      final closing = runtime.closePlugin();
+      await Future.wait([removal, closing]);
+      expect(events, ['deactivate', 'dispose']);
+      expect(plugin.deactivateCount, 1);
+      expect(plugin.disposeCount, 1);
+      expect(runtime.state.activePluginId, isNull);
+    },
+  );
+
+  test('unregistering a pending activation cancels and disposes it', () async {
+    final started = Completer<void>();
+    final initialization = Completer<void>();
+    final plugin = TestPlugin(
+      initializeAction: () {
+        started.complete();
+        return initialization.future;
+      },
+    );
+    final runtime = ManaController(
+      plugins: [plugin],
+      preferences: MemoryManaPreferences(),
+    );
+    addTearDown(runtime.close);
+    final activation = runtime.activatePlugin(plugin.name);
+    await started.future;
+    final unregistering = runtime.unregisterPlugin(plugin.name);
+    expect(await activation, isFalse);
+    initialization.complete();
+    await unregistering;
+    expect(runtime.plugins.entries, isEmpty);
+    expect(plugin.triggerCount, 0);
+    expect(plugin.disposeCount, 1);
+  });
+
   test('unregistering an active plugin deactivates and disposes it', () async {
     final plugin = TestPlugin();
     final runtime = ManaController(
@@ -598,6 +781,29 @@ void main() {
     await runtime.unregisterPlugin(plugin.name);
     expect(runtime.state.activePluginId, isNull);
     expect(runtime.plugins.entries, isEmpty);
+    expect(plugin.deactivateCount, 1);
+    expect(plugin.disposeCount, 1);
+  });
+
+  test('closing while unregistering an active plugin deactivates once without throwing', () async {
+    final deactivateStarted = Completer<void>();
+    final finishDeactivate = Completer<void>();
+    final plugin = TestPlugin(
+      deactivateAction: () async {
+        if (!deactivateStarted.isCompleted) deactivateStarted.complete();
+        await finishDeactivate.future;
+      },
+    );
+    final runtime = ManaController(
+      plugins: [plugin],
+      preferences: MemoryManaPreferences(),
+    );
+    await runtime.activatePlugin(plugin.name);
+    final unregistering = runtime.unregisterPlugin(plugin.name);
+    await deactivateStarted.future;
+    final closing = runtime.close();
+    finishDeactivate.complete();
+    await Future.wait([unregistering, closing]);
     expect(plugin.deactivateCount, 1);
     expect(plugin.disposeCount, 1);
   });

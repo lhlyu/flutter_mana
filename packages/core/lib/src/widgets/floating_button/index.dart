@@ -52,6 +52,7 @@ class _FloatingButtonState extends State<FloatingButton> {
             onTap: controller.onTap,
             onPanUpdate: controller.handleDragUpdate,
             onPanEnd: controller.handleDragEnd,
+            onPanCancel: controller.handleDragCancel,
             child: Opacity(
               opacity: settings.buttonOpacity,
               child: Container(

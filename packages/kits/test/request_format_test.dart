@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_mana_kits/flutter_mana_kits.dart';
 import 'package:flutter_mana_kits/src/plugins/mana_dio_inspector/request_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -61,6 +63,48 @@ void main() {
       }
     });
   }
+
+  test('captured multi-value headers export the values sent by Dio', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final received = Completer<Map<String, String?>>();
+    server.listen((request) async {
+      received.complete({
+        'X-Tags': request.headers.value('x-tags'),
+        'X-Single': request.headers.value('x-single'),
+        'X-Scalar': request.headers.value('x-scalar'),
+      });
+      request.response.write('ok');
+      await request.response.close();
+    });
+    final collector = ManaDioCollector();
+    addTearDown(collector.dispose);
+    final dio = Dio()..interceptors.add(collector);
+    addTearDown(() => dio.close(force: true));
+    await dio.get<dynamic>(
+      'http://127.0.0.1:${server.port}/',
+      options: Options(
+        headers: {
+          'X-Tags': ['one', 'two'],
+          'X-Single': ['only'],
+          'X-Scalar': 'plain',
+        },
+      ),
+    );
+    final actual = await received.future;
+    expect(actual, {
+      'X-Tags': 'one, two',
+      'X-Single': 'only',
+      'X-Scalar': 'plain',
+    });
+    final request = collector.data.single.requestOptions;
+    final curl = formatCurl(request);
+    final http = formatHttp(request);
+    for (final header in actual.entries) {
+      expect(curl, contains("-H '${header.key}: ${header.value}'"));
+      expect(http.split('\r\n'), contains('${header.key}: ${header.value}'));
+    }
+  });
 
   test('custom encoders are rejected without executing application code', () {
     var calls = 0;

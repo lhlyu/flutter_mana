@@ -9,10 +9,12 @@ class PreferenceEditor extends StatefulWidget {
     this.entry,
     required this.onClose,
     required this.onSave,
+    this.onSaved,
   });
   final PreferenceEntry? entry;
   final VoidCallback onClose;
   final Future<void> Function(PreferenceEntry) onSave;
+  final VoidCallback? onSaved;
   @override
   State<PreferenceEditor> createState() => _PreferenceEditorState();
 }
@@ -61,7 +63,7 @@ class _PreferenceEditorState extends State<PreferenceEditor> {
                   await widget.onSave(
                     PreferenceEntry(_key.text, _value.text, _kind),
                   );
-                  if (mounted) widget.onClose();
+                  if (mounted) (widget.onSaved ?? widget.onClose)();
                 },
               ),
               KitButton(

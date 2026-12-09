@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_mana_kits/src/icons/plugin_icons.dart';
 
 void main() => runApp(const PluginIconGallery());
@@ -41,7 +40,7 @@ class PluginIconGallery extends StatelessWidget {
                         ),
                       ),
                       const Text(
-                        'Transparent SVG · 64 px / 40 px panel / 24 px compact',
+                        'Transparent Canvas Vector · 64 px / 40 px panel / 24 px compact',
                       ),
                       Wrap(
                         spacing: 16,
@@ -55,25 +54,13 @@ class PluginIconGallery extends StatelessWidget {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  SvgPicture.string(
-                                    icon.svg,
-                                    width: 64,
-                                    height: 64,
-                                  ),
+                                  PluginIconGlyph(icon, size: 64),
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     spacing: 12,
                                     children: [
-                                      SvgPicture.string(
-                                        icon.svg,
-                                        width: 40,
-                                        height: 40,
-                                      ),
-                                      SvgPicture.string(
-                                        icon.svg,
-                                        width: 24,
-                                        height: 24,
-                                      ),
+                                      PluginIconGlyph(icon, size: 40),
+                                      PluginIconGlyph(icon, size: 24),
                                     ],
                                   ),
                                   Text(icon.name),
