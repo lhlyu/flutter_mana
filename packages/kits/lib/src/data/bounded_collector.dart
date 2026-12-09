@@ -13,6 +13,11 @@ class BoundedCollector<T> extends ChangeNotifier {
   int _retainedBytes = 0;
   int get retainedBytes => _retainedBytes;
   int get length => _items.length;
+  int _totalAdded = 0;
+  int get totalAdded => _totalAdded;
+  int _resetCount = 0;
+  int get resetCount => _resetCount;
+  int get headSequence => _totalAdded - _items.length;
   final _items = ListQueue<({T value, int bytes})>();
   List<T>? _snapshot;
   bool _disposed = false;
@@ -29,6 +34,7 @@ class BoundedCollector<T> extends ChangeNotifier {
     }
     _items.addLast((value: value, bytes: sizeBytes));
     _retainedBytes += sizeBytes;
+    _totalAdded++;
     _snapshot = null;
     notifyListeners();
   }
@@ -37,6 +43,7 @@ class BoundedCollector<T> extends ChangeNotifier {
     if (_disposed || _items.isEmpty) return;
     _items.clear();
     _retainedBytes = 0;
+    _resetCount++;
     _snapshot = null;
     notifyListeners();
   }

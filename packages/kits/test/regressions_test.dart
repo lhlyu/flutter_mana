@@ -429,4 +429,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await runtime.close();
   });
+
+  testWidgets('cancelling preference editing does not reload repository', (
+    tester,
+  ) async {
+    var loads = 0;
+    final repository = _CountingPreferencesRepository(() => loads++);
+    SharedPreferences.setMockInitialValues({'alpha': 'one'});
+    await tester.pumpWidget(
+      testHost(SharedPreferencesViewerContent(repository: repository)),
+    );
+    await tester.pumpAndSettle();
+    expect(loads, 1);
+
+    await tester.tap(find.text('alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('Cancel'));
+    await tester.pumpAndSettle();
+    expect(loads, 1);
+
+    await tester.tap(find.text('alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(button('Save'));
+    await tester.pumpAndSettle();
+    expect(loads, 2);
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+class _CountingPreferencesRepository extends PreferencesRepository {
+  _CountingPreferencesRepository(this.onLoad);
+  final VoidCallback onLoad;
+
+  @override
+  Future<List<PreferenceEntry>> load() {
+    onLoad();
+    return super.load();
+  }
 }

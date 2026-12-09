@@ -114,7 +114,9 @@ List<Widget> _pageWidgets(Element root) {
     }
     if (widget is IndexedStack) {
       final index = widget.index;
-      if (index == null) return;
+      if (index == null || index < 0 || index >= widget.children.length) {
+        return;
+      }
       // IndexedStack retains inactive children without Offstage.
       final selected = widget.children[index];
       void findSelected(Element child) {

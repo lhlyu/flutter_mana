@@ -330,4 +330,40 @@ void main() {
       await service.close();
     },
   );
+
+  testWidgets(
+    'closing memory detail keeps the loaded snapshot without reloading',
+    (tester) async {
+      var loads = 0;
+      final vm = _Vm();
+      final service = _CountingMemoryService(vm, () => loads++);
+      await tester.pumpWidget(testHost(MemoryInfoContent(service: service)));
+      await tester.pumpAndSettle();
+      expect(loads, 1);
+
+      await tester.tap(find.text('Example'));
+      await tester.pumpAndSettle();
+      expect(find.text('run'), findsOneWidget);
+
+      await tester.tap(button('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('512 B'), findsOneWidget);
+      expect(loads, 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await service.close();
+    },
+  );
+}
+
+class _CountingMemoryService extends MemoryService {
+  _CountingMemoryService(VmInspector inspector, this.onLoad)
+    : super(inspector: inspector);
+  final VoidCallback onLoad;
+
+  @override
+  Future<MemorySnapshot> load() {
+    onLoad();
+    return super.load();
+  }
 }

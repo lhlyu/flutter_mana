@@ -14,17 +14,34 @@ class TouchIndicatorBarrier extends StatefulWidget {
 class _TouchIndicatorBarrierState extends State<TouchIndicatorBarrier> {
   final _points = <int, Offset>{};
   final _timers = <int, Timer>{};
+  bool _active = true;
+
   @override
   void initState() {
     super.initState();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _active = TickerMode.valuesOf(context).enabled;
+    if (!_active) _clearPoints();
+  }
+
+  void _clearPoints() {
+    _points.clear();
+    for (final timer in _timers.values) {
+      timer.cancel();
+    }
+    _timers.clear();
+  }
+
   void _pointer(PointerEvent event) {
-    if (!mounted || !widget.enabled) return;
+    if (!mounted || !widget.enabled || !_active) return;
     final root = ManaScope.read(context).rootKey.currentContext
         ?.findRenderObject();
-    if (root is! RenderBox || !root.attached) return;
+    if (root is! RenderBox || !root.attached || !root.hasSize) return;
     if (event is PointerDownEvent || event is PointerMoveEvent) {
       final local = root.globalToLocal(event.position);
       if (!(Offset.zero & root.size).contains(local) &&
@@ -46,13 +63,7 @@ class _TouchIndicatorBarrierState extends State<TouchIndicatorBarrier> {
   @override
   void didUpdateWidget(TouchIndicatorBarrier old) {
     super.didUpdateWidget(old);
-    if (!widget.enabled) {
-      _points.clear();
-      for (final timer in _timers.values) {
-        timer.cancel();
-      }
-      _timers.clear();
-    }
+    if (!widget.enabled) _clearPoints();
   }
 
   @override

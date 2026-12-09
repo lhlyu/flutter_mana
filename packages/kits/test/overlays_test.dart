@@ -322,4 +322,37 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await runtime.close();
   });
+
+  testWidgets(
+    'touch indicator ignores global touches while overlay is hidden',
+    (tester) async {
+      final runtime = ManaController(
+        plugins: [ManaTouchIndicator()],
+        preferences: MemoryManaPreferences(),
+      );
+      await tester.pumpWidget(
+        ManaWidget(controller: runtime, child: const Text('Host')),
+      );
+      await tester.pumpAndSettle();
+      await runtime.activatePlugin('mana_touch_indicator');
+      await tester.pumpAndSettle();
+
+      runtime.toggleOverlay(visible: false);
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.startGesture(const Offset(100, 100));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(TouchIndicatorBarrier),
+          matching: find.byType(Container),
+        ),
+        findsNothing,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await runtime.close();
+    },
+  );
 }

@@ -220,30 +220,36 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
     );
   }
 
-  Widget _parentPath(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    reverse: true,
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    child: Row(
-      children: [
-        for (final parent in _ancestors.reversed) ...[
-          KitButton(
-            label: parent.widget.toStringShort(),
-            onPressed: () => setState(() => _select(parent)),
-          ),
-          const Text('›', style: TextStyle(color: KitStyle.muted)),
-        ],
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(_snapshot!.name, style: const TextStyle(fontSize: 12)),
+  Widget _parentPath(BuildContext context, List<Element> ancestors) =>
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        reverse: true,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            for (final parent in ancestors.reversed) ...[
+              KitButton(
+                label: parent.widget.toStringShort(),
+                onPressed: () => setState(() => _select(parent)),
+              ),
+              const Text('›', style: TextStyle(color: KitStyle.muted)),
+            ],
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                _snapshot!.name,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
-  Widget _navigation(BuildContext context) {
-    final parents = _ancestors;
-    final candidates = _visibleCandidates;
+  Widget _navigation(
+    BuildContext context, {
+    required List<Element> parents,
+    required List<Element> candidates,
+  }) {
     final index = candidates.indexOf(_selected!);
     return KitToolbar(
       children: [
@@ -274,7 +280,12 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
     );
   }
 
-  Widget _controls(BuildContext context, {required bool valid}) => ColoredBox(
+  Widget _controls(
+    BuildContext context, {
+    required bool valid,
+    required List<Element> ancestors,
+    required List<Element> candidates,
+  }) => ColoredBox(
     color: KitStyle.surface,
     child: Column(
       key: const ValueKey('inspector-controls'),
@@ -284,8 +295,8 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
         _modeBar(context),
         _selectionHeader(context),
         if (valid) ...[
-          if (_ancestors.isNotEmpty) _parentPath(context),
-          _navigation(context),
+          if (ancestors.isNotEmpty) _parentPath(context, ancestors),
+          _navigation(context, parents: ancestors, candidates: candidates),
           KitTabs<InspectorTab>(
             values: InspectorTab.values,
             value: _tab,
@@ -387,6 +398,8 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
   Widget _panelContent(
     BuildContext context, {
     required bool valid,
+    required List<Element> ancestors,
+    required List<Element> candidates,
   }) => LayoutBuilder(
     builder: (context, constraints) {
       final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
@@ -405,7 +418,12 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
           controller: _headerScroll,
           primary: false,
           physics: const ClampingScrollPhysics(),
-          child: _controls(context, valid: valid && !_collapsed),
+          child: _controls(
+            context,
+            valid: valid && !_collapsed,
+            ancestors: ancestors,
+            candidates: candidates,
+          ),
         ),
       );
       return Column(
@@ -441,7 +459,7 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
                     SliverList.list(
                       key: const ValueKey('inspector-candidates'),
                       children: [
-                        for (final candidate in _visibleCandidates)
+                        for (final candidate in candidates)
                           KitButton(
                             label: candidate.widget.toStringShort(),
                             selected: identical(candidate, _selected),
@@ -517,6 +535,8 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
         : expandedHeight;
     final selected = _selected;
     final valid = selected != null && !_stale && _valid(selected);
+    final ancestors = valid ? _ancestors : const <Element>[];
+    final candidates = valid ? _visibleCandidates : const <Element>[];
     return KitWindow(
       key: ValueKey(mobile),
       name: widget.name,
@@ -537,6 +557,7 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
                 painter: _HighlightPainter(
                   valid ? inspectorRenderObject(selected) : null,
                   _paintKey,
+                  geometry: valid ? _snapshot?.geometry : null,
                   showSize: _showSize,
                   direction: Directionality.of(context),
                   textScaler: media.textScaler,
@@ -547,7 +568,12 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
         ),
       ),
       setting: _settings(context),
-      content: _panelContent(context, valid: valid),
+      content: _panelContent(
+        context,
+        valid: valid,
+        ancestors: ancestors,
+        candidates: candidates,
+      ),
     );
   }
 }
@@ -556,12 +582,14 @@ class _HighlightPainter extends CustomPainter {
   const _HighlightPainter(
     this.selected,
     this.key, {
+    required this.geometry,
     required this.showSize,
     required this.direction,
     required this.textScaler,
   });
   final RenderObject? selected;
   final GlobalKey key;
+  final InspectorGeometry? geometry;
   final bool showSize;
   final TextDirection direction;
   final TextScaler textScaler;
@@ -628,5 +656,10 @@ class _HighlightPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_HighlightPainter old) => true;
+  bool shouldRepaint(_HighlightPainter old) =>
+      old.selected != selected ||
+      old.geometry != geometry ||
+      old.showSize != showSize ||
+      old.direction != direction ||
+      old.textScaler != textScaler;
 }

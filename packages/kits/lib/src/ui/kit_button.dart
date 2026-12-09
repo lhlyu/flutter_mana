@@ -80,10 +80,17 @@ class _KitButtonState extends State<KitButton> {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 240),
           child: Text(
-            '$error',
+            _errorMessage(error),
             style: const TextStyle(fontSize: 11, color: KitStyle.danger),
           ),
         ),
     ],
   );
+
+  static String _errorMessage(Object error) => switch (error) {
+    UnsupportedError(:final message?) => message,
+    FormatException(:final message) when message.isNotEmpty => message,
+    StateError(:final message) => message,
+    _ => '$error',
+  };
 }

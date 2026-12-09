@@ -272,4 +272,70 @@ void main() {
     expect(harness.searched, [first, second]);
     expect(find.text(second.text), findsOneWidget);
   });
+
+  testWidgets(
+    'incremental filtering stays accurate across capacity eviction and clear',
+    (tester) async {
+      final harness = _FeedHarness(capacity: 3);
+      final collector = harness.collector;
+      addTearDown(collector.dispose);
+      collector.add(const _Entry('alpha 1'));
+      collector.add(const _Entry('beta 2'));
+      collector.add(const _Entry('alpha 3'));
+      await tester.pumpWidget(harness.build());
+      await _search(tester, 'alpha');
+      expect(find.text('alpha 1'), findsOneWidget);
+      expect(find.text('alpha 3'), findsOneWidget);
+      expect(harness.searched.length, 3);
+
+      // Evicts 'alpha 1' and appends 'alpha 4'; only the new entry is evaluated.
+      collector.add(const _Entry('alpha 4'));
+      await tester.pumpAndSettle();
+      expect(find.text('alpha 1'), findsNothing);
+      expect(find.text('alpha 3'), findsOneWidget);
+      expect(find.text('alpha 4'), findsOneWidget);
+      expect(harness.searched.length, 4);
+
+      collector.clear();
+      await tester.pumpAndSettle();
+      expect(find.text('alpha 3'), findsNothing);
+      expect(find.text('alpha 4'), findsNothing);
+
+      collector.add(const _Entry('alpha 5'));
+      await tester.pumpAndSettle();
+      expect(find.text('alpha 5'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'restoring a hidden feed auto-scrolls to entries added while hidden',
+    (tester) async {
+      final harness = _FeedHarness();
+      addTearDown(harness.collector.dispose);
+      for (var i = 0; i < 40; i++) {
+        harness.collector.add(_Entry('row $i'));
+      }
+      await tester.pumpWidget(harness.build());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(harness.build(enabled: false));
+      await tester.pumpAndSettle();
+
+      for (var i = 40; i < 60; i++) {
+        harness.collector.add(_Entry('row $i'));
+      }
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(harness.build());
+      await tester.pumpAndSettle();
+      final scroll = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      expect(scroll.pixels, scroll.maxScrollExtent);
+    },
+  );
 }

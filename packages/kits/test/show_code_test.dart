@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_mana/flutter_mana_diagnostics.dart';
+import 'package:flutter_mana_kits/src/plugins/mana_show_code/code/code_highlighter.dart';
 import 'package:flutter_mana_kits/src/plugins/mana_show_code/utils/code_display_service.dart';
 import 'package:flutter_mana_kits/src/plugins/mana_show_code/widgets/show_code_content.dart';
 import 'package:flutter_mana_kits/src/ui/kit_ui.dart';
@@ -250,6 +251,49 @@ void main() {
     expect(
       find.textContaining('// Source of', findRichText: true),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('empty IndexedStack does not throw', (tester) async {
+    final root = GlobalKey();
+    await tester.pumpWidget(
+      KeyedSubtree(
+        key: root,
+        child: testHost(
+          Column(
+            children: const [
+              IndexedStack(index: 0, children: []),
+              _SecondPage(),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(
+      (await service.currentPage(root.currentContext))?.widgetName,
+      '_SecondPage',
+    );
+  });
+
+  test('highlightDart handles nested quotes inside string interpolation', () {
+    final span = highlightDart(
+      r"final text = 'prefix ${map['key']} suffix'; return text;",
+    );
+    final children = span.children!.cast<TextSpan>();
+    expect(
+      children.any(
+        (child) =>
+            child.text == r"'prefix ${map['key']} suffix'" &&
+            child.style?.color == KitStyle.success,
+      ),
+      isTrue,
+    );
+    expect(
+      children.any(
+        (child) =>
+            child.text == 'return' && child.style?.color == KitStyle.accent,
+      ),
+      isTrue,
     );
   });
 }
