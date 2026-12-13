@@ -130,7 +130,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(EditableText), 'no results');
         await tester.pumpAndSettle();
-        expect(find.text('No items'), findsOneWidget);
+        expect(find.text('No matches'), findsOneWidget);
         await tester.tap(settingsButton);
         await tester.pumpAndSettle();
         expect(find.text('Data statistics'), findsOneWidget);
@@ -229,6 +229,8 @@ void main() {
     await tester.pumpAndSettle();
     await expectCount(4);
     await tester.tap(button('Delete').first);
+    await tester.pumpAndSettle();
+    await tester.tap(button('Confirm deletion'));
     await tester.pumpAndSettle();
     await expectCount(3);
     await tester.tap(button('Clear'));

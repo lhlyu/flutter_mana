@@ -12,7 +12,7 @@ class PreferenceTile extends StatelessWidget {
   });
   final PreferenceEntry entry;
   final VoidCallback onTap;
-  final Future<void> Function() onDelete;
+  final VoidCallback onDelete;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const .symmetric(horizontal: 4),

@@ -15,12 +15,14 @@ class KitButton extends StatefulWidget {
     this.onPressed,
     this.selected = false,
     this.iconOnly = false,
+    this.destructive = false,
   });
   final String label;
   final KitIcon? icon;
   final FutureOr<void> Function()? onPressed;
   final bool selected;
   final bool iconOnly;
+  final bool destructive;
   @override
   State<KitButton> createState() => _KitButtonState();
 }
@@ -64,12 +66,24 @@ class _KitButtonState extends State<KitButton> {
             spacing: 6,
             children: [
               if (widget.icon case final icon?)
-                KitGlyph(icon, color: widget.selected ? KitStyle.accent : null),
+                KitGlyph(
+                  icon,
+                  color: widget.destructive
+                      ? KitStyle.danger
+                      : widget.selected
+                      ? KitStyle.accent
+                      : null,
+                ),
               if (!widget.iconOnly)
                 Flexible(
                   child: Text(
                     _busy ? kitText(context, 'common.working') : widget.label,
-                    style: const TextStyle(fontSize: 13, color: KitStyle.text),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: widget.destructive
+                          ? KitStyle.danger
+                          : KitStyle.text,
+                    ),
                   ),
                 ),
             ],

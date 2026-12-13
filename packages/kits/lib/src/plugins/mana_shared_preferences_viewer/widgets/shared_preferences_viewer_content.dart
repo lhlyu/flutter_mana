@@ -19,6 +19,8 @@ class SharedPreferencesViewerContent extends StatefulWidget {
       _SharedPreferencesViewerContentState();
 }
 
+enum _View { list, edit, confirm }
+
 class _SharedPreferencesViewerContentState
     extends State<SharedPreferencesViewerContent> {
   late PreferencesRepository _repository =
@@ -26,8 +28,7 @@ class _SharedPreferencesViewerContentState
   final _query = TextEditingController();
   int _revision = 0;
   bool _filter = false;
-  bool _editing = false;
-  bool _confirmClear = false;
+  _View _view = _View.list;
   PreferenceEntry? _selected;
 
   @override
@@ -36,10 +37,20 @@ class _SharedPreferencesViewerContentState
     if (oldWidget.repository == widget.repository) return;
     _repository = widget.repository ?? PreferencesRepository();
     _selected = null;
-    _editing = false;
-    _confirmClear = false;
+    _view = _View.list;
     _revision++;
   }
+
+  void _open(_View view, [PreferenceEntry? entry]) => setState(() {
+    _view = view;
+    _selected = entry;
+  });
+
+  void _reload() => setState(() {
+    _view = _View.list;
+    _selected = null;
+    _revision++;
+  });
 
   void _reportStatistics(AsyncSnapshot<int> snapshot, int revision) {
     if (!mounted || revision != _revision) return;
@@ -82,15 +93,14 @@ class _SharedPreferencesViewerContentState
     fit: .expand,
     children: [
       Visibility(
-        visible: !_editing,
+        visible: _view == _View.list,
         maintainState: true,
         child: ExcludeFocus(
-          excluding: _editing,
+          excluding: _view != _View.list,
           child: KitScaffold(
             header: _filter
-                ? KitField(
+                ? KitField.search(
                     controller: _query,
-                    hintText: kitText(context, 'common.search'),
                     onChanged: (_) => setState(() {}),
                   )
                 : null,
@@ -98,12 +108,21 @@ class _SharedPreferencesViewerContentState
               key: ValueKey(_revision),
               load: _load,
               builder: (context, entries) {
-                final query = _filter ? _query.text.toLowerCase() : '';
-                final items = entries
-                    .where((entry) => entry.key.toLowerCase().contains(query))
-                    .toList();
+                final query = _filter ? _query.text.trim().toLowerCase() : '';
+                final items = query.isEmpty
+                    ? entries
+                    : entries
+                          .where(
+                            (entry) => entry.key.toLowerCase().contains(query),
+                          )
+                          .toList();
                 if (items.isEmpty) {
-                  return KitMessage(kitText(context, 'common.empty'));
+                  return KitMessage(
+                    kitText(
+                      context,
+                      entries.isEmpty ? 'common.empty' : 'common.no_matches',
+                    ),
+                  );
                 }
                 return ListView.separated(
                   primary: false,
@@ -112,14 +131,8 @@ class _SharedPreferencesViewerContentState
                   itemCount: items.length,
                   itemBuilder: (context, i) => PreferenceTile(
                     entry: items[i],
-                    onTap: () => setState(() {
-                      _selected = items[i];
-                      _editing = true;
-                    }),
-                    onDelete: () async {
-                      await _repository.remove(items[i].key);
-                      if (mounted) setState(() => _revision++);
-                    },
+                    onTap: () => _open(_View.edit, items[i]),
+                    onDelete: () => _open(_View.confirm, items[i]),
                   ),
                   separatorBuilder: (_, _) => const KitDivider(),
                 );
@@ -128,53 +141,29 @@ class _SharedPreferencesViewerContentState
             footer: Column(
               mainAxisSize: .min,
               children: [
-                if (_confirmClear)
-                  KitToolbar(
-                    children: [
-                      KitButton(
-                        label: kitText(context, 'common.confirm_clear'),
-                        onPressed: () async {
-                          await _repository.clear();
-                          if (mounted) {
-                            setState(() {
-                              _confirmClear = false;
-                              _revision++;
-                            });
-                          }
-                        },
-                      ),
-                      KitButton(
-                        label: kitText(context, 'common.cancel'),
-                        onPressed: () => setState(() => _confirmClear = false),
-                      ),
-                    ],
-                  ),
                 KitToolbar(
                   children: [
                     KitButton(
                       label: kitText(context, 'common.clear'),
                       icon: .clear,
                       iconOnly: true,
-                      onPressed: () => setState(() => _confirmClear = true),
+                      onPressed: () => _open(_View.confirm),
                     ),
                     KitButton(
                       label: kitText(context, 'common.add'),
                       icon: .add,
                       iconOnly: true,
-                      onPressed: () => setState(() {
-                        _selected = null;
-                        _editing = true;
-                      }),
+                      onPressed: () => _open(_View.edit),
                     ),
                     KitButton(
                       label: kitText(context, 'common.refresh'),
                       icon: .refresh,
                       iconOnly: true,
-                      onPressed: () => setState(() => _revision++),
+                      onPressed: _reload,
                     ),
                     KitButton(
                       label: kitText(context, 'common.search'),
-                      icon: .filter,
+                      icon: .search,
                       iconOnly: true,
                       selected: _filter,
                       onPressed: () => setState(() => _filter = !_filter),
@@ -186,16 +175,108 @@ class _SharedPreferencesViewerContentState
           ),
         ),
       ),
-      if (_editing)
+      if (_view == _View.edit)
         PreferenceEditor(
           entry: _selected,
-          onClose: () => setState(() => _editing = false),
-          onSaved: () => setState(() {
-            _editing = false;
-            _revision++;
-          }),
+          onClose: () => _open(_View.list),
+          onSaved: _reload,
           onSave: (next) => _repository.save(_selected, next),
+        ),
+      if (_view == _View.confirm)
+        _DeleteConfirmation(
+          entry: _selected,
+          repository: _repository,
+          onCancel: () => _open(_View.list),
+          onDeleted: _reload,
         ),
     ],
   );
+}
+
+class _DeleteConfirmation extends StatefulWidget {
+  const _DeleteConfirmation({
+    required this.entry,
+    required this.repository,
+    required this.onCancel,
+    required this.onDeleted,
+  });
+  final PreferenceEntry? entry;
+  final PreferencesRepository repository;
+  final VoidCallback onCancel;
+  final VoidCallback onDeleted;
+
+  @override
+  State<_DeleteConfirmation> createState() => _DeleteConfirmationState();
+}
+
+class _DeleteConfirmationState extends State<_DeleteConfirmation> {
+  bool _pending = false;
+
+  Future<void> _confirm() async {
+    setState(() => _pending = true);
+    try {
+      final entry = widget.entry;
+      if (entry == null) {
+        await widget.repository.clear();
+      } else {
+        await widget.repository.remove(entry.key);
+      }
+      if (mounted) widget.onDeleted();
+    } finally {
+      if (mounted) setState(() => _pending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    return Center(
+      child: SingleChildScrollView(
+        primary: false,
+        padding: const .all(16),
+        child: Column(
+          mainAxisSize: .min,
+          spacing: 12,
+          children: [
+            Semantics(
+              liveRegion: true,
+              header: true,
+              child: Text(
+                kitText(
+                  context,
+                  entry == null
+                      ? 'preferences.clear_prompt'
+                      : 'preferences.delete_prompt',
+                ),
+                textAlign: .center,
+                style: const TextStyle(fontWeight: .w600),
+              ),
+            ),
+            if (entry != null)
+              Text(entry.key, style: KitStyle.code, textAlign: .center),
+            Wrap(
+              alignment: .center,
+              spacing: 12,
+              children: [
+                KitButton(
+                  label: kitText(context, 'common.cancel'),
+                  onPressed: _pending ? null : widget.onCancel,
+                ),
+                KitButton(
+                  label: kitText(
+                    context,
+                    entry == null
+                        ? 'common.confirm_clear'
+                        : 'common.confirm_delete',
+                  ),
+                  destructive: true,
+                  onPressed: _confirm,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

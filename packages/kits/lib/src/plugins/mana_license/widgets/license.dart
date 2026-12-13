@@ -69,22 +69,26 @@ class _LicenseState extends State<License> {
             ),
           );
         }
+        final query = _query.text.trim().toLowerCase();
         final keys =
             data.keys
                 .where(
-                  (key) =>
-                      key.toLowerCase().contains(_query.text.toLowerCase()),
+                  (key) => query.isEmpty || key.toLowerCase().contains(query),
                 )
                 .toList()
               ..sort();
         return KitScaffold(
-          header: KitField(
+          header: KitField.search(
             controller: _query,
-            hintText: kitText(context, 'common.search'),
             onChanged: (_) => setState(() {}),
           ),
           body: keys.isEmpty
-              ? KitMessage(kitText(context, 'common.empty'))
+              ? KitMessage(
+                  kitText(
+                    context,
+                    data.isEmpty ? 'common.empty' : 'common.no_matches',
+                  ),
+                )
               : ListView.builder(
                   itemCount: keys.length,
                   itemBuilder: (context, i) => ManaButton(

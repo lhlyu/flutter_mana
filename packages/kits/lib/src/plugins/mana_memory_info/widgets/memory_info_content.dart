@@ -52,15 +52,16 @@ class _MemoryInfoContentState extends State<MemoryInfoContent> {
             key: ValueKey(_revision),
             load: _service.load,
             builder: (context, snapshot) {
-              final query = _query.text.toLowerCase();
+              final query = _query.text.trim().toLowerCase();
               final items = snapshot.classes
                   .where(
                     (item) =>
                         (_private ||
                             !(item.classRef?.name?.startsWith('_') ?? false)) &&
-                        '${item.classRef?.name} ${item.classRef?.location?.script?.uri}'
-                            .toLowerCase()
-                            .contains(query),
+                        (query.isEmpty ||
+                            '${item.classRef?.name} ${item.classRef?.location?.script?.uri}'
+                                .toLowerCase()
+                                .contains(query)),
                   )
                   .toList();
               items.sort((a, b) {
@@ -81,9 +82,8 @@ class _MemoryInfoContentState extends State<MemoryInfoContent> {
                 header: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    KitField(
+                    KitField.search(
                       controller: _query,
-                      hintText: kitText(context, 'common.search'),
                       onChanged: (_) => setState(() {}),
                     ),
                     KitToggle(
@@ -149,6 +149,17 @@ class _MemoryInfoContentState extends State<MemoryInfoContent> {
                         'Classes': items.length,
                       }),
                     ),
+                    if (items.isEmpty)
+                      SliverToBoxAdapter(
+                        child: KitMessage(
+                          kitText(
+                            context,
+                            snapshot.classes.isEmpty
+                                ? 'common.empty'
+                                : 'common.no_matches',
+                          ),
+                        ),
+                      ),
                     SliverList.builder(
                       itemCount: items.length,
                       itemBuilder: (context, index) {

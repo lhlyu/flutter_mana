@@ -1,11 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_mana/flutter_mana_widgets.dart';
 
 import '../i18n/kit_localizations.dart';
-import 'kit_button.dart';
+import 'kit_controls.dart';
 import 'kit_icons.dart';
 import 'kit_layout.dart';
 import 'kit_selection.dart';
@@ -84,11 +83,12 @@ class KitInfoPage extends StatelessWidget {
               ...children,
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: _InfoCopyButton(
-                  text: JsonEncoder.withIndent(
+                child: KitCopyButton(
+                  JsonEncoder.withIndent(
                     '  ',
                     (value) => value.toString(),
                   ).convert(data),
+                  iconOnly: false,
                   label: kitText(context, 'info.copy_all'),
                 ),
               ),
@@ -231,7 +231,7 @@ class KitInfoField extends StatelessWidget {
               if (copyText case final text?)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: _InfoCopyButton(text: text),
+                  child: KitCopyButton(text, iconOnly: false),
                 ),
             ],
           );
@@ -267,37 +267,3 @@ String infoValue(Object? value, BuildContext context) => switch (value) {
   Map value when value.isEmpty => '—',
   _ => '$value',
 };
-
-class _InfoCopyButton extends StatefulWidget {
-  const _InfoCopyButton({required this.text, this.label});
-  final String text;
-  final String? label;
-
-  @override
-  State<_InfoCopyButton> createState() => _InfoCopyButtonState();
-}
-
-class _InfoCopyButtonState extends State<_InfoCopyButton> {
-  bool _copied = false;
-
-  @override
-  void didUpdateWidget(covariant _InfoCopyButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text) _copied = false;
-  }
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 44),
-    child: KitButton(
-      label: _copied
-          ? kitText(context, 'info.copied')
-          : widget.label ?? kitText(context, 'common.copy'),
-      icon: _copied ? KitIcon.check : KitIcon.copy,
-      onPressed: () async {
-        await Clipboard.setData(ClipboardData(text: widget.text));
-        if (mounted) setState(() => _copied = true);
-      },
-    ),
-  );
-}
