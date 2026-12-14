@@ -30,6 +30,7 @@ class _KitFeedState<T> extends State<KitFeed<T>> {
   bool _updateScheduled = false;
   bool _scrollScheduled = false;
   bool _pendingScroll = false;
+  int? _observedTotal;
   bool _active = true;
   final _filteredSeqs = <int>[];
   final _filteredItems = <T>[];
@@ -59,6 +60,7 @@ class _KitFeedState<T> extends State<KitFeed<T>> {
   void didUpdateWidget(KitFeed<T> old) {
     super.didUpdateWidget(old);
     if (old.collector != widget.collector) {
+      _observedTotal = null;
       old.collector.removeListener(_changed);
       widget.collector.addListener(_changed);
     }
@@ -154,7 +156,6 @@ class _KitFeedState<T> extends State<KitFeed<T>> {
         return;
       }
       setState(() {});
-      _scheduleScrollToBottom();
     });
     binding.ensureVisualUpdate();
   }
@@ -193,6 +194,21 @@ class _KitFeedState<T> extends State<KitFeed<T>> {
   Widget build(BuildContext context) {
     final query = _filter ? _query.text.trim().toLowerCase() : '';
     final items = _filterItems(query);
+    final filtering = _category != null || query.isNotEmpty;
+    if (_active) {
+      // Ignore incoming records excluded by the current filters, even when
+      // the collector evicts an older match and the result count changes.
+      final previous = _observedTotal;
+      final total = widget.collector.totalAdded;
+      _observedTotal = total;
+      final lastMatch = filtering ? _filteredSeqs.lastOrNull : total - 1;
+      if (!_locked &&
+          previous != null &&
+          lastMatch != null &&
+          lastMatch >= previous) {
+        _scheduleScrollToBottom();
+      }
+    }
     return KitScaffold(
       header: Column(
         mainAxisSize: .min,
@@ -204,16 +220,31 @@ class _KitFeedState<T> extends State<KitFeed<T>> {
             onChanged: (value) => setState(() => _category = value),
           ),
           if (_filter)
-            KitField(
+            KitField.search(
               controller: _query,
-              hintText: kitText(context, 'common.search'),
               onChanged: (_) => setState(() {}),
             ),
           const KitDivider(),
         ],
       ),
       body: items.isEmpty
-          ? KitMessage(kitText(context, 'common.empty'))
+          ? KitMessage(
+              kitText(
+                context,
+                widget.collector.length == 0
+                    ? 'common.empty'
+                    : 'common.no_matches',
+              ),
+              action: filtering
+                  ? KitButton(
+                      label: kitText(context, 'common.reset_filters'),
+                      onPressed: () => setState(() {
+                        _query.clear();
+                        _category = null;
+                      }),
+                    )
+                  : null,
+            )
           : ListView.separated(
               controller: _scroll,
               primary: false,
@@ -230,25 +261,31 @@ class _KitFeedState<T> extends State<KitFeed<T>> {
             label: kitText(context, 'common.clear'),
             icon: .clear,
             iconOnly: true,
-            onPressed: widget.collector.clear,
+            onPressed: widget.collector.length == 0
+                ? null
+                : widget.collector.clear,
           ),
           KitButton(
             label: kitText(context, 'common.top'),
             icon: .top,
             iconOnly: true,
-            onPressed: () {
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-            },
+            onPressed: items.isEmpty
+                ? null
+                : () {
+                    if (_scroll.hasClients) _scroll.jumpTo(0);
+                  },
           ),
           KitButton(
             label: kitText(context, 'common.bottom'),
             icon: .bottom,
             iconOnly: true,
-            onPressed: () {
-              if (_scroll.hasClients) {
-                _scroll.jumpTo(_scroll.position.maxScrollExtent);
-              }
-            },
+            onPressed: items.isEmpty
+                ? null
+                : () {
+                    if (_scroll.hasClients) {
+                      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+                    }
+                  },
           ),
           KitButton(
             label: kitText(context, _locked ? 'common.unlock' : 'common.lock'),
@@ -259,7 +296,7 @@ class _KitFeedState<T> extends State<KitFeed<T>> {
           ),
           KitButton(
             label: kitText(context, 'common.search'),
-            icon: .filter,
+            icon: .search,
             iconOnly: true,
             selected: _filter,
             onPressed: () => setState(() => _filter = !_filter),

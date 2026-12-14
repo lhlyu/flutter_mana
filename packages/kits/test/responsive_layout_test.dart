@@ -248,7 +248,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      for (final label in ['Search', 'Clear', 'Cancel']) {
+      for (final label in ['Search', 'Clear']) {
         await tester.ensureVisible(button(label));
         await tester.pumpAndSettle();
         final visible = tester
@@ -261,7 +261,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: label);
       }
-      expect(button('Cancel'), findsNothing);
+      expect(button('Clear all preferences'), findsOneWidget);
+      await tester.ensureVisible(button('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(button('Cancel'));
+      await tester.pumpAndSettle();
+      expect(button('Clear all preferences'), findsNothing);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('a.boolean'), isTrue);
       await tester.ensureVisible(find.byType(EditableText));

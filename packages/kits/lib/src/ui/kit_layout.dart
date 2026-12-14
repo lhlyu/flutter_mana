@@ -149,10 +149,17 @@ class KitCode extends StatelessWidget {
 }
 
 class KitMessage extends StatelessWidget {
-  const KitMessage(this.message, {super.key, this.onRetry, this.error = false});
+  const KitMessage(
+    this.message, {
+    super.key,
+    this.onRetry,
+    this.error = false,
+    this.action,
+  });
   final String message;
   final FutureOr<void> Function()? onRetry;
   final bool error;
+  final Widget? action;
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
@@ -166,6 +173,7 @@ class KitMessage extends StatelessWidget {
             textAlign: .center,
             style: TextStyle(color: error ? KitStyle.danger : KitStyle.muted),
           ),
+          ?action,
           if (onRetry != null)
             KitButton(
               label: kitText(context, 'common.retry'),

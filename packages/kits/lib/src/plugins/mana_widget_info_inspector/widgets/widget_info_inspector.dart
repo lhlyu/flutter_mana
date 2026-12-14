@@ -353,15 +353,21 @@ class _WidgetInfoInspectorState extends State<WidgetInfoInspector> {
             .toList();
         return [
           SliverToBoxAdapter(
-            child: KitField(
+            child: KitField.search(
               controller: _propertyQuery,
-              hintText: kitText(context, 'common.search'),
               onChanged: (_) => setState(() {}),
             ),
           ),
           if (properties.isEmpty)
             SliverToBoxAdapter(
-              child: KitMessage(kitText(context, 'common.empty')),
+              child: KitMessage(
+                kitText(
+                  context,
+                  snapshot.properties.isEmpty
+                      ? 'common.empty'
+                      : 'common.no_matches',
+                ),
+              ),
             )
           else
             SliverPadding(
